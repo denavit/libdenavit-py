@@ -640,7 +640,7 @@ class WideFlangeMember_AISC2022:
         
         return available_strength(Mn,self.strength_type,0.9,1.67)
 
-    def Pnc(self,Lcx,Lcy):
+    def Pnc(self,Lcx,Lcy, consider_local_buckling=True):
         # Does not compute torsional buckling
         
         # Major-axis flexural buckling
@@ -669,7 +669,7 @@ class WideFlangeMember_AISC2022:
         if not slender:
             A=self.section.A
         else:
-            A=self.Ae(Fcr)
+            A=self.Ae(Fcr) if consider_local_buckling else self.section.A
         Pn = Fcr*A
         
         return available_strength(Pn,self.strength_type,0.9,1.67)
