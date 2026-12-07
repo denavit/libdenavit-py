@@ -503,7 +503,8 @@ class WideFlangeMember_AISC2022:
         self.E = E
         self.L=L
 
-        defaults={'strength_type':'lrfd'
+        defaults={'strength_type':'lrfd',
+                  'neglect_local_buckling':False
                   }
         
         for key,value in defaults.items():
@@ -556,7 +557,7 @@ class WideFlangeMember_AISC2022:
         Lr = 1.95*self.section.rts*(self.E/(0.7*self.Fy))*sqrt((self.section.J/(self.section.Sx*self.section.ho))+sqrt(((self.section.J/(self.section.Sx*self.section.ho))**2)+(6.76*((0.7*self.Fy)/self.E)**2)))
         return Lr
 
-    def Mnx(self,Lb,Cb):
+    def Mnx(self,Lb,Cb,neglect_local_buckling=None):
         """Moment strength of member for major-axis bending.
 
         Parameters
@@ -573,6 +574,9 @@ class WideFlangeMember_AISC2022:
         Reference: AISC Specification Chapter F; Sections F1 -- F3
         """
 
+        if neglect_local_buckling is None:
+            neglect_local_buckling = self.neglect_local_buckling
+
         # Check width-to-thickness ratios
         self.check_compactness_of_web()           
                
@@ -581,22 +585,23 @@ class WideFlangeMember_AISC2022:
         Mn = Mp
 
         # Compression Flange Local Buckling
-        λ  = self.section.bf_over_2tf
-        λp = 0.38*sqrt(self.E/self.Fy)
-        λr = 1.0*sqrt(self.E/self.Fy)
-        if λ <= λp:
-            pass
-        elif λ <= λr:
-            Mn_CFLB = Mp - (Mp-0.7*self.Fy*self.section.Sx)*(λ-λp)/(λr-λp)
-            Mn = min(Mn,Mn_CFLB)
-        else:
-            kc = 4/sqrt(self.section.h_over_tw)
-            if kc > 0.76:
-                kc = 0.76
-            if kc < 0.35:
-                kc = 0.35
-            Mn_CFLB = (0.9*self.E*kc*self.section.Sx)/(λ**2)
-            Mn = min(Mn,Mn_CFLB)
+        if not neglect_local_buckling:
+            λ  = self.section.bf_over_2tf
+            λp = 0.38*sqrt(self.E/self.Fy)
+            λr = 1.0*sqrt(self.E/self.Fy)
+            if λ <= λp:
+                pass
+            elif λ <= λr:
+                Mn_CFLB = Mp - (Mp-0.7*self.Fy*self.section.Sx)*(λ-λp)/(λr-λp)
+                Mn = min(Mn,Mn_CFLB)
+            else:
+                kc = 4/sqrt(self.section.h_over_tw)
+                if kc > 0.76:
+                    kc = 0.76
+                if kc < 0.35:
+                    kc = 0.35
+                Mn_CFLB = (0.9*self.E*kc*self.section.Sx)/(λ**2)
+                Mn = min(Mn,Mn_CFLB)
 
         # Lateral-Torsional Buckling
         Lp = self.Lp()
@@ -614,35 +619,43 @@ class WideFlangeMember_AISC2022:
                 
         return available_strength(Mn,self.strength_type,0.9,1.67)
 
-    def Mny(self):
+    def Mny(self,neglect_local_buckling=None):
         """Moment strength of member for minor-axis bending.
 
         Reference: AISC Specification Sections F1, F6
         """
+        if neglect_local_buckling is None:
+            neglect_local_buckling = self.neglect_local_buckling
+        
         # Yielding
         Mp = min(self.Fy*self.section.Zy, 1.6*self.Fy*self.section.Sy)
         Mn = Mp
 
         # Flange local buckling
-        λ  = self.section.bf_over_2tf
-        λp = 0.38*sqrt(self.E/self.Fy)
-        λr = 1.0*sqrt(self.E/self.Fy)
+        if not neglect_local_buckling:
+            λ  = self.section.bf_over_2tf
+            λp = 0.38*sqrt(self.E/self.Fy)
+            λr = 1.0*sqrt(self.E/self.Fy)
 
-        if λ <= λp:
-            pass
-        elif λ <= λr:
-            Mn_CFLB = Mp - (Mp-0.7*self.Fy*self.section.Sy)*(λ-λp)/(λr-λp)
-            Mn = min(Mn,Mn_CFLB)
-        else:
-            Fcr = 0.7*self.E/λ**2
-            Mn_CFLB = Fcr*self.section.Sy
-            Mn = min(Mn,Mn_CFLB)
+            if λ <= λp:
+                pass
+            elif λ <= λr:
+                Mn_CFLB = Mp - (Mp-0.7*self.Fy*self.section.Sy)*(λ-λp)/(λr-λp)
+                Mn = min(Mn,Mn_CFLB)
+            else:
+                Fcr = 0.7*self.E/λ**2
+                Mn_CFLB = Fcr*self.section.Sy
+                Mn = min(Mn,Mn_CFLB)
         
         return available_strength(Mn,self.strength_type,0.9,1.67)
 
-    def Pnc(self,Lcx,Lcy):
+    def Pnc(self,Lcx,Lcy,neglect_local_buckling=None):
         # Does not compute torsional buckling
         
+
+        if neglect_local_buckling is None:
+            neglect_local_buckling = self.neglect_local_buckling
+
         # Major-axis flexural buckling
         if Lcx == 0.0:
             Fcrx = self.Fy
@@ -665,11 +678,14 @@ class WideFlangeMember_AISC2022:
                 
         # Compute strength
         Fcr = min(Fcrx,Fcry)
-        slender=self.check_slenderness_of_flange() or self.check_slenderness_of_web()
-        if not slender:
-            A=self.section.A
+        if neglect_local_buckling:
+            A = self.section.A
         else:
-            A=self.Ae(Fcr)
+            slender = self.check_slenderness_of_flange() or self.check_slenderness_of_web()
+            if not slender:
+                A = self.section.A
+            else:
+                A = self.Ae(Fcr)
         Pn = Fcr*A
         
         return available_strength(Pn,self.strength_type,0.9,1.67)
