@@ -126,7 +126,7 @@ def save_MASTAN2(**attrs):
         mat_name = [mat_name]
                
     ### Expand elem_info
-    webdir = el_webdir(np.size(elem_info, 0), elem_info[:, 0:2], elem_info[:, 5], node_info, node_info, np.zeros((np.size(node_info, 0), 6)))
+    webdir = el_webdir(np.size(elem_info, 0), elem_info[:, 0:2], elem_info[:, 4], node_info, node_info, np.zeros((np.size(node_info, 0), 6)))
     elem_info = np.concatenate((elem_info[:, 0:5], np.ones((np.size(elem_info, 0), 2)), 
 						webdir, np.ones((np.size(elem_info, 0), 1)), 
 						elem_info[:, 5:7], np.ones((np.size(elem_info, 0), 2)), 
