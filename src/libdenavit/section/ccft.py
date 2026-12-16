@@ -66,6 +66,7 @@ class CCFT:
         
         # Options
         self.neglect_local_buckling = neglect_local_buckling
+        self.C2 = 0.95   #AISC: 0.95 for round HSS (RCFT uses 0.85)
 
 
     @property
@@ -176,6 +177,35 @@ class CCFT:
 
     def Ig(self, axis='x'):
         return pi/64*(self.D**4)
+
+    def Pp(self):
+        #Plastic axial compressive strength
+        return self.Fy*self.As + self.C2*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)
+
+    def Pno(self):
+        #Nominal axial compressive strength (without consideration of length effects)
+        λ = self.D/self.t
+        λp = 0.15*self.Es/self.Fy
+        λr = 0.19*self.Es/self.Fy
+        λmax = 0.31*self.Es/self.Fy
+
+        if λ <= λp or self.neglect_local_buckling:
+            # Compact
+            return self.Pp()
+
+        elif λ <= λr:
+            # Noncompact
+            Pp = self.Pp()
+            Py = self.Fy*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)
+            return Pp - (Pp-Py)*(λ-λp)**2/(λr-λp)**2
+
+        elif λ <= λmax:
+            # Slender
+            Fcr = 0.72*self.Fy/((λ*self.Fy/self.Es)**0.2)
+            return Fcr*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)
+
+        else:
+            raise Exception('Diameter-to-thickness ratio greater than maximum permitted')
 
     @eps_c.setter
     def eps_c(self, x):

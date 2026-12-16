@@ -44,6 +44,8 @@ class RCFT:
         self.neglect_local_buckling = neglect_local_buckling
         self.C2 = 0.85
 
+        self._eps_c = None
+
     @property
     def num_bars(self):
         if self.nbH != 0 and self.nbB != 0:
@@ -91,6 +93,21 @@ class RCFT:
     @Ec.setter
     def Ec(self, x):
         self._Ec = x
+
+    @property
+    def eps_c(self):
+        #Concrete strain at peak compressive stress
+        if self._eps_c is not None:
+            return self._eps_c
+        if self.units.lower() == 'us':
+            return (self.fc * 1000) ** (1 / 4) / 4000
+        if self.units.lower() == 'si':
+            return (self.fc * 145.038) ** (1 / 4) / 4000
+        raise ValueError(f'eps_c is not set and default is not implemented for {self.units}')
+
+    @eps_c.setter
+    def eps_c(self, x):
+        self._eps_c = x
 
     @property
     def ro(self):
