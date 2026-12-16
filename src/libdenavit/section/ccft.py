@@ -207,6 +207,44 @@ class CCFT:
         else:
             raise Exception('Diameter-to-thickness ratio greater than maximum permitted')
 
+    @property
+    def C3(self):
+        #Coefficient for effective stiffness of filled composite members (AISC I2.2b)
+        return min(0.9, 0.45 + 3*(self.As + self.Asr)/self.Ag)
+
+    def EIeff(self, axis='x'):
+        #Effective flexural stiffness of the composite section
+        return self.Es*self.Is(axis) + self.Es*self.Isr(axis) +self.C3*self.Ec*self.Ic(axis)
+
+    def Pe(self, Lc, axis='x'):
+        # Elastic critical buckling load; Lc is the effective length (K*L)
+        return pi**2*self.EIeff(axis)/Lc**2
+
+    def Pnc(self, Lcx=0, Lcy=0):
+        # Nominal axial compressive strength including length effects.
+        # Lcx, Lcy: effective lengths (K*L) for buckling about the x and y axes.
+        Pno = self.Pno()
+        Pnc = Pno
+        for Lc, axis in ((Lcx, 'x'), (Lcy, 'y')):
+            if Lc < 0:
+                raise ValueError('Effective length cannot be negative')
+            if Lc == 0:
+                continue
+            Pe = self.Pe(Lc, axis)
+            if Pno/Pe <= 2.25:
+                Pn = Pno*0.658**(Pno/Pe)
+            else:
+                Pn = 0.877*Pe
+            Pnc = min(Pnc, Pn)
+        return Pnc
+
+    def Pnt(self):
+        # Nominal axial tensile strength
+        Pnt = self.Fy*self.As
+        if self.Asr > 0:
+            Pnt += self.Fylr*self.Asr
+        return Pnt
+        
     @eps_c.setter
     def eps_c(self, x):
         self._eps_c = x
