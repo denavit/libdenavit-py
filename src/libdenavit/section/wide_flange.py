@@ -166,7 +166,7 @@ class I_shape(GeometricShape):
         if self._Ix is not None:
             return self._Ix
         else:
-            flange = (self.bf * self.tf**3) / 6
+            flange = (self.bf * self.tf**3) / 12 + (self.bf * self.tf)*((self.d-self.tf)/2)**2
             web = (self.tw * (self.d - 2 * self.tf)**3) / 12
             return 2 * flange + web
 
