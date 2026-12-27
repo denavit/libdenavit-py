@@ -311,13 +311,9 @@ class RCFT:
         # Coefficient for effective stiffness of filled composite members (AISC I2.2b)
         return min(0.9, 0.45 + 3*(self.As + self.Asr)/self.Ag)
 
-    def EIeff(self, axis='x'):
+    def EIeff(self, axis):
         # Effective flexural stiffness of the composite section
         return self.Es*self.Is(axis) + self.Es*self.Isr(axis) + self.C3*self.Ec*self.Ic(axis)
-
-    def Pe(self, Lc, axis='x'):
-        # Elastic critical buckling load; Lc is the effective length (K*L)
-        return pi**2*self.EIeff(axis)/Lc**2
 
     def Pnc(self, Lcx=0, Lcy=0):
         # Nominal axial compressive strength including length effects.
@@ -329,7 +325,8 @@ class RCFT:
                 raise ValueError('Effective length cannot be negative')
             if Lc == 0:
                 continue
-            Pe = self.Pe(Lc, axis)
+            # Elastic critical buckling load
+            Pe = pi**2*self.EIeff(axis)/Lc**2
             if Pno/Pe <= 2.25:
                 Pn = Pno*0.658**(Pno/Pe)
             else:
