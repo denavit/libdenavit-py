@@ -6,14 +6,9 @@ from libdenavit.section.database import reinforcing_bar_database
 class RCFT:
     _Es = None
     _Ec = None
-    CORNER_RADIUS_FACTOR = {'coldformed': 0.5, 'weldedbox': 0.0}
-    #For coldformed steel where inside corner radius is not given, AISC 360-22 Section B4.1b says b = B - 3t
-    #  B - 2*t - 2*ri = B - 3t
-    #  ri = 0.5*t
-    #WeldedBox has sharp corners, so ri = 0.0
 
     def __init__(self, H, B, t, Fy, fc, units, ri=None, nbH=0, nbB=0, bar_size=None, Ab=None, db=None, Fylr=None, Dp=None,
-                 neglect_local_buckling=False, steel_tube_type=None):
+                 neglect_local_buckling=False):
         # Main Parameters
         self.H = H
         self.B = B
@@ -23,15 +18,10 @@ class RCFT:
         self.units = units
 
         # Internal radius of tube
-        if ri is not None:
-            self.ri = ri
-        elif steel_tube_type is None:
-            self.ri = 0
+        if ri is None:
+            self.ri = 0.
         else:
-            key = steel_tube_type.strip().lower()
-            if key not in self.CORNER_RADIUS_FACTOR:
-                raise ValueError(f'Unknown steel_tube_type: {steel_tube_type!r}')
-            self.ri = self.CORNER_RADIUS_FACTOR[key] * t
+            self.ri = ri
 
         # Reinforcing
         if type(nbH) is not int or type(nbB) is not int:
