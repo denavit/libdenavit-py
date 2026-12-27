@@ -8,7 +8,7 @@ class RCFT:
     _Ec = None
 
     def __init__(self, H, B, t, Fy, fc, units, ri=None, nbH=0, nbB=0, bar_size=None, Ab=None, db=None, Fylr=None, Dp=None,
-                 neglect_local_buckling=False):
+                 neglect_local_buckling=False, ignore_max_slenderness=False):
         # Main Parameters
         self.H = H
         self.B = B
@@ -42,6 +42,7 @@ class RCFT:
 
         # Options
         self.neglect_local_buckling = neglect_local_buckling
+        self.ignore_max_slenderness = ignore_max_slenderness  # If True, Pno treats sections past the maximum width-to-thickness ratio as slender
         self.C2 = 0.85
 
         self._eps_c = None
@@ -288,7 +289,7 @@ class RCFT:
             Py = self.Fy*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)           
             return Pp - (Pp-Py)*(λ-λp)**2/(λr-λp)**2
             
-        elif λ <= λmax:
+        elif λ <= λmax or self.ignore_max_slenderness:
             # Slender Composite
             Fn = 9*self.Es/λ**2
             return Fn*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)

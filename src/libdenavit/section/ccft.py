@@ -37,12 +37,15 @@ class CCFT:
          Radial distance from the outside surface of the steel tube to the center of the longitudinal reinforcement.
      neglect_local_buckling : bool, optional
          Whether to neglect local buckling effects. Default is False.
+     ignore_max_slenderness : bool, optional
+         Whether to ignore the maximum permitted D/t (AISC Table I1.1a). If True, sections past the limit
+         are treated as slender instead of raising an exception. Default is False.
      """
     _Es = None
     _Ec = None
     
     def __init__(self, D, t, Fy, fc, units, num_bars=0, bar_size=None, Ab=None, db=None, Fylr=None, Dp=None,
-                 reinforcement=None, neglect_local_buckling=False):
+                 reinforcement=None, neglect_local_buckling=False, ignore_max_slenderness=False):
         # Main Parameters
         self.D = D
         self.t = t
@@ -66,6 +69,7 @@ class CCFT:
         
         # Options
         self.neglect_local_buckling = neglect_local_buckling
+        self.ignore_max_slenderness = ignore_max_slenderness
         self.C2 = 0.95   #AISC: 0.95 for round HSS (RCFT uses 0.85)
 
 
@@ -199,7 +203,7 @@ class CCFT:
             Py = self.Fy*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)
             return Pp - (Pp-Py)*(λ-λp)**2/(λr-λp)**2
 
-        elif λ <= λmax:
+        elif λ <= λmax or self.ignore_max_slenderness:
             # Slender
             Fcr = 0.72*self.Fy/((λ*self.Fy/self.Es)**0.2)
             return Fcr*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)
