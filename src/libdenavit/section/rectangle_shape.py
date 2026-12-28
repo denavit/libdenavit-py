@@ -79,8 +79,8 @@ class Rectangle(GeometricShape):
         else:
             i = ((1 / 12) * self.B * self.H ** 3
                  - 4 * ((1 / 12) * self.rc ** 4 + self.rc ** 2 * (self.H / 2 - self.rc / 2) ** 2)
-                 + 4 * (pi / 16 - 4) * self.rc ** 4
-                 + (pi / 4) * self.rc ** 2 * (self.H / 2 - (self.rc - (4 * self.rc) / (3 * pi))) ** 2)
+                 + 4 * ((pi / 16 - 4 / (9 * pi)) * self.rc ** 4
+                        + (pi / 4) * self.rc ** 2 * (self.H / 2 - (self.rc - (4 * self.rc) / (3 * pi))) ** 2))
         return i
 
     @property
