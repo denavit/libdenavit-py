@@ -39,6 +39,7 @@ class SRC:
         # Internal variables
         self._Es = None
         self._Ec = None
+        self._eps_c = None
 
 
     @property
@@ -101,6 +102,24 @@ class SRC:
         self._Ec = x
 
     @property
+    def eps_c(self):
+        # Concrete strain at peak compressive stress
+        if self._eps_c is not None:
+            return self._eps_c
+
+        if self.units.lower() == 'us':
+            return (self.fc * 1000) ** (1 / 4) / 4000
+
+        if self.units.lower() == 'si':
+            return (self.fc * 145.038) ** (1 / 4) / 4000
+
+        raise ValueError(f'eps_c is not set and default is not implemented for {self.units = }')
+
+    @eps_c.setter
+    def eps_c(self, x):
+        self._eps_c = x
+
+    @property
     def h(self):
         return self.d - 2*self.tf
 
@@ -134,7 +153,7 @@ class SRC:
         if axis.lower() == 'x':
             return (1/12)*self.bf*self.d**3 - (1/12)*(self.bf-self.tw)*self.h**3 
         elif axis.lower() == 'y':
-            return 2*(1/12)*self.tf*self.bf**3 - (1/12)*self.h*self.tw**3
+            return 2*(1/12)*self.tf*self.bf**3 + (1/12)*self.h*self.tw**3
         else:
             raise ValueError(f'Invalid axis: {axis}')
 
@@ -144,25 +163,26 @@ class SRC:
     def Isr(self, axis):
         I = 0
         (x,y) = self.reinforcing_coordinates()
-        if axis == 'x':
+        if axis.lower() == 'x':
             for yi in y:
                 I += yi*yi
-        elif axis == 'y':
+        elif axis.lower() == 'y':
             for xi in x:
                 I += xi*xi
         else:
             raise ValueError(f'Invalid axis: {axis}') 
-        I = I*self.Ab
-        return I
+        if self.num_bars == 0:
+            return 0.0
+        return I*self.Ab
 
     def Ig(self, axis):
         shp = Rectangle(self.H, self.B)
         return shp.I(axis)
 
     def reinforcing_coordinates(self):
+        x = []
+        y = []
         if self.nbH != 0 and self.nbB != 0:
-            x = []
-            y = []
             for i in range(self.nbH):
                 for j in range(self.nbB):
                     if i in [0, self.nbH - 1] or j in [0, self.nbB - 1]:
@@ -412,12 +432,13 @@ class SRC:
         plt.fill(x, y, edgecolor='k', facecolor=[0.5,0.5,0.5], **kwargs)
         
         # Reinforcement
-        (x_reinf,y_reinf) = self.reinforcing_coordinates()
-        angles = np.linspace(0,2*pi,16)
-        x_bar = (self.db/2)*np.cos(angles)
-        y_bar = (self.db/2)*np.sin(angles)
-        for x, y in zip(x_reinf,y_reinf):
-            plt.fill(x_bar+x, y_bar+y, edgecolor='k', facecolor=[0.5,0.5,0.5], **kwargs)
+        if self.num_bars > 0:
+            (x_reinf,y_reinf) = self.reinforcing_coordinates()
+            angles = np.linspace(0,2*pi,16)
+            x_bar = (self.db/2)*np.cos(angles)
+            y_bar = (self.db/2)*np.sin(angles)
+            for x, y in zip(x_reinf,y_reinf):
+                plt.fill(x_bar+x, y_bar+y, edgecolor='k', facecolor=[0.5,0.5,0.5], **kwargs)
         
         plt.box(False)
         plt.axis('scaled')
