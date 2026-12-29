@@ -138,8 +138,7 @@ class SRC:
     @property
     def p0(self):
         # Nominal axial strength of section
-        p0 = self.Fy * self.As + self.Fylr * self.Asr + 0.85 * self.fc * self.Ac
-        return p0
+        return self.Pno()
 
     def depth(self, axis):
         if axis.lower() == 'x':
@@ -178,6 +177,48 @@ class SRC:
     def Ig(self, axis):
         shp = Rectangle(self.H, self.B)
         return shp.I(axis)
+
+    def Pno(self):
+        # Nominal axial compressive strength without consideration of length effects
+        Pno = self.Fy*self.As + 0.85*self.fc*self.Ac
+        if self.Asr > 0:
+            Pno += self.Fylr*self.Asr
+        return Pno
+
+    @property
+    def C1(self):
+        # Coefficient for effective stiffness of encased composite members (AISC I2.1b)
+        return min(0.7, 0.25 + 3*(self.As + self.Asr)/self.Ag)
+
+    def EIeff(self, axis):
+        # Effective flexural stiffness of the composite section
+        return self.Es*self.Is(axis) + self.Es*self.Isr(axis) + self.C1*self.Ec*self.Ic(axis)
+
+    def Pnc(self, Lcx=0, Lcy=0):
+        # Nominal axial compressive strength including length effects.
+        # Lcx, Lcy: effective lengths (K*L) for buckling about the x and y axes.
+        Pno = self.Pno()
+        Pnc = Pno
+        for Lc, axis in ((Lcx, 'x'), (Lcy, 'y')):
+            if Lc < 0:
+                raise ValueError('Effective length cannot be negative')
+            if Lc == 0:
+                continue
+            # Elastic critical buckling load
+            Pe = pi**2*self.EIeff(axis)/Lc**2
+            if Pno/Pe <= 2.25:
+                Pn = Pno*0.658**(Pno/Pe)
+            else:
+                Pn = 0.877*Pe
+            Pnc = min(Pnc, Pn)
+        return Pnc
+
+    def Pnt(self):
+        # Nominal axial tensile strength
+        Pnt = self.Fy*self.As
+        if self.Asr > 0:
+            Pnt += self.Fylr*self.Asr
+        return Pnt
 
     def reinforcing_coordinates(self):
         x = []
