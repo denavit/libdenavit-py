@@ -37,12 +37,15 @@ class CCFT:
          Radial distance from the outside surface of the steel tube to the center of the longitudinal reinforcement.
      neglect_local_buckling : bool, optional
          Whether to neglect local buckling effects. Default is False.
+     ignore_max_slenderness : bool, optional
+         Whether to ignore the maximum permitted D/t (AISC Table I1.1a). If True, sections past the limit
+         are treated as slender instead of raising an exception. Default is False.
      """
     _Es = None
     _Ec = None
     
     def __init__(self, D, t, Fy, fc, units, num_bars=0, bar_size=None, Ab=None, db=None, Fylr=None, Dp=None,
-                 reinforcement=None, neglect_local_buckling=False):
+                 reinforcement=None, neglect_local_buckling=False, ignore_max_slenderness=False):
         # Main Parameters
         self.D = D
         self.t = t
@@ -66,6 +69,8 @@ class CCFT:
         
         # Options
         self.neglect_local_buckling = neglect_local_buckling
+        self.ignore_max_slenderness = ignore_max_slenderness
+        self.C2 = 0.95   #AISC: 0.95 for round HSS (RCFT uses 0.85)
 
 
     @property
@@ -177,6 +182,70 @@ class CCFT:
     def Ig(self, axis='x'):
         return pi/64*(self.D**4)
 
+    def Pp(self):
+        #Plastic axial compressive strength
+        return self.Fy*self.As + self.C2*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)
+
+    def Pno(self):
+        #Nominal axial compressive strength (without consideration of length effects)
+        λ = self.D/self.t
+        λp = 0.15*self.Es/self.Fy
+        λr = 0.19*self.Es/self.Fy
+        λmax = 0.31*self.Es/self.Fy
+
+        if λ <= λp or self.neglect_local_buckling:
+            # Compact
+            return self.Pp()
+
+        elif λ <= λr:
+            # Noncompact
+            Pp = self.Pp()
+            Py = self.Fy*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)
+            return Pp - (Pp-Py)*(λ-λp)**2/(λr-λp)**2
+
+        elif λ <= λmax or self.ignore_max_slenderness:
+            # Slender
+            Fcr = 0.72*self.Fy/((λ*self.Fy/self.Es)**0.2)
+            return Fcr*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)
+
+        else:
+            raise Exception('Diameter-to-thickness ratio greater than maximum permitted')
+
+    @property
+    def C3(self):
+        #Coefficient for effective stiffness of filled composite members (AISC I2.2b)
+        return min(0.9, 0.45 + 3*(self.As + self.Asr)/self.Ag)
+
+    def EIeff(self, axis):
+        #Effective flexural stiffness of the composite section
+        return self.Es*self.Is(axis) + self.Es*self.Isr(axis) +self.C3*self.Ec*self.Ic(axis)
+
+    def Pnc(self, Lcx=0, Lcy=0):
+        # Nominal axial compressive strength including length effects.
+        # Lcx, Lcy: effective lengths (K*L) for buckling about the x and y axes.
+        Pno = self.Pno()
+        Pnc = Pno
+        for Lc, axis in ((Lcx, 'x'), (Lcy, 'y')):
+            if Lc < 0:
+                raise ValueError('Effective length cannot be negative')
+            if Lc == 0:
+                continue
+            # Elastic critical buckling load
+            Pe = pi**2*self.EIeff(axis)/Lc**2
+            if Pno/Pe <= 2.25:
+                Pn = Pno*0.658**(Pno/Pe)
+            else:
+                Pn = 0.877*Pe
+            Pnc = min(Pnc, Pn)
+        return Pnc
+
+    def Pnt(self):
+        # Nominal axial tensile strength
+        Pnt = self.Fy*self.As
+        if self.Asr > 0:
+            Pnt += self.Fylr*self.Asr
+        return Pnt
+        
     @eps_c.setter
     def eps_c(self, x):
         self._eps_c = x

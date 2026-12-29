@@ -8,7 +8,7 @@ class RCFT:
     _Ec = None
 
     def __init__(self, H, B, t, Fy, fc, units, ri=None, nbH=0, nbB=0, bar_size=None, Ab=None, db=None, Fylr=None, Dp=None,
-                 neglect_local_buckling=False):
+                 neglect_local_buckling=False, ignore_max_slenderness=False):
         # Main Parameters
         self.H = H
         self.B = B
@@ -42,7 +42,10 @@ class RCFT:
 
         # Options
         self.neglect_local_buckling = neglect_local_buckling
+        self.ignore_max_slenderness = ignore_max_slenderness  # If True, Pno treats sections past the maximum width-to-thickness ratio as slender
         self.C2 = 0.85
+
+        self._eps_c = None
 
     @property
     def num_bars(self):
@@ -93,6 +96,21 @@ class RCFT:
         self._Ec = x
 
     @property
+    def eps_c(self):
+        #Concrete strain at peak compressive stress
+        if self._eps_c is not None:
+            return self._eps_c
+        if self.units.lower() == 'us':
+            return (self.fc * 1000) ** (1 / 4) / 4000
+        if self.units.lower() == 'si':
+            return (self.fc * 145.038) ** (1 / 4) / 4000
+        raise ValueError(f'eps_c is not set and default is not implemented for {self.units}')
+
+    @eps_c.setter
+    def eps_c(self, x):
+        self._eps_c = x
+
+    @property
     def ro(self):
         if self.ri == 0:
             return 0
@@ -125,7 +143,7 @@ class RCFT:
 
     @property
     def Ag(self):
-        return self.B * self.H - (4 - pi) * self.ri ** 2
+        return self.B * self.H - (4 - pi) * self.ro ** 2
 
     def Is(self, axis):
         shp = RectangularTube(self.H, self.B, self.t, self.ro)
@@ -154,7 +172,7 @@ class RCFT:
             return I
 
     def Ig(self, axis):
-        shp = Rectangle(self.H, self.B, self.ri)
+        shp = Rectangle(self.H, self.B, self.ro)
         return shp.I(axis)
 
     def Js(self, axis):
@@ -271,13 +289,48 @@ class RCFT:
             Py = self.Fy*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)           
             return Pp - (Pp-Py)*(λ-λp)**2/(λr-λp)**2
             
-        elif λ <= λmax:
+        elif λ <= λmax or self.ignore_max_slenderness:
             # Slender Composite
             Fn = 9*self.Es/λ**2
             return Fn*self.As + 0.7*self.fc*(self.Ac + self.Asr*self.Es/self.Ec)
             
         else:
             raise Exception('Width-to-thickness ratio greater than maximum permitted')
+
+    @property
+    def C3(self):
+        # Coefficient for effective stiffness of filled composite members (AISC I2.2b)
+        return min(0.9, 0.45 + 3*(self.As + self.Asr)/self.Ag)
+
+    def EIeff(self, axis):
+        # Effective flexural stiffness of the composite section
+        return self.Es*self.Is(axis) + self.Es*self.Isr(axis) + self.C3*self.Ec*self.Ic(axis)
+
+    def Pnc(self, Lcx=0, Lcy=0):
+        # Nominal axial compressive strength including length effects.
+        # Lcx, Lcy: effective lengths (K*L) for buckling about the x and y axes.
+        Pno = self.Pno()
+        Pnc = Pno
+        for Lc, axis in ((Lcx, 'x'), (Lcy, 'y')):
+            if Lc < 0:
+                raise ValueError('Effective length cannot be negative')
+            if Lc == 0:
+                continue
+            # Elastic critical buckling load
+            Pe = pi**2*self.EIeff(axis)/Lc**2
+            if Pno/Pe <= 2.25:
+                Pn = Pno*0.658**(Pno/Pe)
+            else:
+                Pn = 0.877*Pe
+            Pnc = min(Pnc, Pn)
+        return Pnc
+
+    def Pnt(self):
+        # Nominal axial tensile strength
+        Pnt = self.Fy*self.As
+        if self.Asr > 0:
+            Pnt += self.Fylr*self.Asr
+        return Pnt
 
     def Mp_commentary(self):
         ap = (2*self.Fy*self.H*self.t + self.C2*self.fc*self.Bc*self.t)/(4*self.Fy*self.t + self.C2*self.fc*self.Bc)
